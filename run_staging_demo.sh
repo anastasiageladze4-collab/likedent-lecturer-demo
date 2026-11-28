@@ -7,6 +7,10 @@ if [ -z "${LIKEDENT_DEMO_GATE_USER:-}" ] || [ -z "${LIKEDENT_DEMO_GATE_PASSWORD:
   echo "Staging gate credentials must be configured in the host dashboard." >&2
   exit 1
 fi
+if [ "${#LIKEDENT_DEMO_GATE_PASSWORD}" -lt 16 ] || [ "$LIKEDENT_DEMO_GATE_PASSWORD" = 'DemoOnly12345!' ]; then
+  echo "Staging gate password must be at least 16 characters and distinct from the fake app password." >&2
+  exit 1
+fi
 
 export LIKEDENT_DATA_DIR="${LIKEDENT_DATA_DIR:-/tmp/likedent-staging-demo}"
 export LIKEDENT_ALLOWED_HOSTS="${LIKEDENT_ALLOWED_HOSTS:-*.onrender.com,localhost,127.0.0.1,testserver}"
