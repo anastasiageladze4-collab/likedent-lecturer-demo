@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: likedent-staging-demo
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-demo.txt
+    startCommand: sh run_staging_demo.sh
+    healthCheckPath: /healthz
+    autoDeploy: false
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.13
+      - key: LIKEDENT_DEMO_GATE_USER
+        sync: false
+      - key: LIKEDENT_DEMO_GATE_PASSWORD
+        sync: false

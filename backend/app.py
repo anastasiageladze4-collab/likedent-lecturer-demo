@@ -14,6 +14,7 @@ import os
 import re
 import secrets
 import sqlite3
+import binascii
 import time
 import uuid
 from datetime import date, datetime, timedelta
@@ -25,7 +26,7 @@ from typing import Annotated
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, VerificationError
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, EmailStr, Field
 
@@ -102,8 +103,31 @@ def local_doctor_testing():
     return os.environ.get('LIKEDENT_LOCAL_DOCTOR_SELF_ACTIVATE') == '1'
 ph = PasswordHasher(time_cost=2, memory_cost=65536, parallelism=2)
 
+STAGING_DEMO = os.environ.get('LIKEDENT_STAGING_DEMO') == '1'
+ALLOWED_HOSTS = [host.strip() for host in os.environ.get(
+    'LIKEDENT_ALLOWED_HOSTS', 'localhost,127.0.0.1,testserver').split(',') if host.strip()]
 app = FastAPI(title='Like Dent local API', docs_url='/api/docs', redoc_url=None)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=['localhost', '127.0.0.1', 'testserver'])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
+
+@app.middleware('http')
+async def staging_gate(req: Request, call_next):
+    if STAGING_DEMO and req.url.path != '/healthz':
+        username = os.environ.get('LIKEDENT_DEMO_GATE_USER', '')
+        password = os.environ.get('LIKEDENT_DEMO_GATE_PASSWORD', '')
+        if not username or not password:
+            return PlainTextResponse('Staging access is not configured.', status_code=503)
+        import base64
+        try:
+            scheme, encoded = req.headers.get('Authorization', '').split(' ', 1)
+            supplied = base64.b64decode(encoded, validate=True).decode('utf-8')
+            supplied_user, supplied_password = supplied.split(':', 1)
+            authorized = scheme.lower() == 'basic' and secrets.compare_digest(supplied_user, username) and secrets.compare_digest(supplied_password, password)
+        except (ValueError, UnicodeDecodeError, binascii.Error):
+            authorized = False
+        if not authorized:
+            return PlainTextResponse('Staging demo: use the access details supplied by the owner.', status_code=401,
+                                     headers={'WWW-Authenticate': 'Basic realm="Like Dent staging demo"', 'Cache-Control': 'no-store'})
+    return await call_next(req)
 
 SCHEMA = '''
 PRAGMA foreign_keys=ON;
@@ -225,7 +249,7 @@ def login_cookie(response:Response,user):
     token=secrets.token_urlsafe(48); csrf=secrets.token_urlsafe(32)
     with db() as c:
         c.execute('INSERT INTO sessions(token_hash,csrf,user_id,expires) VALUES(?,?,?,?)',(sha(token),csrf,user['id'],now()+SESSION_AGE))
-    response.set_cookie(COOKIE,token,httponly=True,samesite='lax',secure=False,max_age=SESSION_AGE,path='/')
+    response.set_cookie(COOKIE,token,httponly=True,samesite='lax',secure=STAGING_DEMO or os.environ.get('LIKEDENT_SECURE_COOKIES') == '1',max_age=SESSION_AGE,path='/')
     response.headers['Cache-Control']='no-store'
     return {'user':user_json(user),'csrf':csrf}
 
@@ -242,11 +266,14 @@ async def secure_headers(req, call_next):
 @app.get('/', include_in_schema=False)
 def home(): return FileResponse(ROOT/'public'/'index.html',media_type='text/html')
 
+@app.get('/healthz', include_in_schema=False)
+def healthz(): return {'ok': True}
+
 @app.get('/favicon.ico', include_in_schema=False)
 def favicon(): return Response(status_code=204)
 
 @app.get('/api/config')
-def config():return {'connected':True,'signup_enabled':True,'turnstile_required':False,'environment':'local-development','doctor_testing_mode':local_doctor_testing(),'password_recovery_available':reset_delivery_available(),'password_recovery_local':local_reset_testing()}
+def config():return {'connected':True,'signup_enabled':not STAGING_DEMO,'turnstile_required':False,'environment':'staging-demo' if STAGING_DEMO else 'local-development','doctor_testing_mode':local_doctor_testing(),'password_recovery_available':reset_delivery_available() and not STAGING_DEMO,'password_recovery_local':local_reset_testing() and not STAGING_DEMO}
 
 @app.get('/api/me')
 def me(req:Request):
@@ -266,6 +293,7 @@ class Register(BaseModel):
 
 @app.post('/api/register', status_code=201)
 def register(body:Register):
+    if STAGING_DEMO:err(403,'საჩვენებელ ონლაინ გარემოში რეგისტრაცია გამორთულია. გამოიყენეთ გამოგონილი დემო ანგარიშები.')
     if body.website or not body.consent:err(400,'გთხოვთ დაადასტუროთ პირობები.')
     if body.account_type not in ('patient','doctor'):err(400,'ანგარიშის ტიპი არასწორია.')
     email=str(body.email).strip().lower(); code=f'{secrets.randbelow(1000000):06d}'
@@ -322,6 +350,7 @@ RESET_REQUEST_MESSAGE = 'თუ ამ ელფოსტით დადას�
 
 @app.post('/api/password-reset/request')
 def request_password_reset(body: PasswordResetRequest, req: Request):
+    if STAGING_DEMO:err(503,'საჩვენებელ ონლაინ გარემოში პაროლის აღდგენა გამორთულია.')
     if not reset_delivery_available():
         err(503, 'პაროლის აღდგენა ჯერ არ არის კონფიგურირებული. დაუკავშირდით მხარდაჭერას.')
     email = str(body.email).strip().lower()
