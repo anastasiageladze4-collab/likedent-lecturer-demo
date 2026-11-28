@@ -1,0 +1,9 @@
+data/
+__pycache__/
+.pytest_cache/
+.env
+.venv/
+.venv-win/
+data-test/
+data-demo/
+data-manual/
