@@ -7943,7 +7943,7 @@ function build(){
  const area=$('#view-patient .apphead');if(area)area.append(entry);
  window.LikeDentRegistration={open:openRegistration};
  const heroButton=$('#ld79-hero-registration');if(heroButton)heroButton.addEventListener('click',openRegistration);
- function openRegistration(preferredRole){const backend=window.LikeDentBackend;if(preferredRole==='patient'||preferredRole==='doctor')pickRole(preferredRole);backend?.open?.();if(backend?.user){return;}show('register');if(!backend?.connected)put($('#ld75-register-status'),'ეს ფორმა გაიხსნა სანახავად. რეალური რეგისტრაციისთვის გაუშვით run_local.py და გახსენით http://127.0.0.1:8765.','error');else put($('#ld75-register-status'),'');setTimeout(()=>$('#ld75-fullname')?.focus(),0)}
+ async function openRegistration(preferredRole){const backend=window.LikeDentBackend;if(preferredRole==='patient'||preferredRole==='doctor')pickRole(preferredRole);const cfg=await loadConfig();backend?.open?.();if(backend?.user){return;}if(cfg.environment==='staging-demo'){show('login');setTimeout(()=>$('#ld58-username')?.focus(),0);return;}show('register');if(!backend?.connected)put($('#ld75-register-status'),'ეს ფორმა გაიხსნა სანახავად. რეალური რეგისტრაციისთვის გაუშვით run_local.py და გახსენით http://127.0.0.1:8765.','error');else put($('#ld75-register-status'),'');setTimeout(()=>$('#ld75-fullname')?.focus(),0)}
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',build,{once:true});else build();
 })();
@@ -9321,8 +9321,18 @@ fetch('/api/config', {cache:'no-store'}).then(response => response.json()).then(
   notice.style.cssText = 'position:relative;z-index:1;padding:10px 16px;background:#4b2f14;color:#fff;text-align:center;font:600 14px/1.4 system-ui,sans-serif';
   document.body.prepend(notice);
   const style = document.createElement('style');
-  style.textContent = '#ld81-header-register,#ld108-mobile-register,#ld79-hero-registration,[data-ld75-tab="register"],.ld1110-forgot{display:none!important}';
+  style.textContent = '#ld79-hero-registration,[data-ld75-tab="register"],.ld1110-forgot{display:none!important}';
   document.head.append(style);
+  const headerLogin = document.getElementById('ld81-header-register');
+  if (headerLogin) {
+    headerLogin.setAttribute('aria-label', 'შესვლა');
+    const full = headerLogin.querySelector('.ld81-full');
+    const short = headerLogin.querySelector('.ld81-short');
+    if (full) full.textContent = 'შესვლა';
+    if (short) short.textContent = 'შესვლა';
+  }
+  const mobileLogin = document.getElementById('ld108-mobile-register');
+  if (mobileLogin) mobileLogin.textContent = 'შესვლა';
 }).catch(() => {});
 </script>
 </body></html>
