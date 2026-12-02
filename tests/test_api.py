@@ -23,6 +23,12 @@ def env(tmp_path,monkeypatch):
     monkeypatch.setattr(module,'DATA',tmp_path)
     monkeypatch.setattr(module,'DB_FILE',tmp_path/'likedent.sqlite3')
     monkeypatch.setattr(module,'UPLOADS',tmp_path/'private_uploads')
+    # Optional: LIKEDENT_TEST_DATABASE_URL runs the suite on a THROWAWAY Postgres. Each test wipes it.
+    pg_url=os.environ.get('LIKEDENT_TEST_DATABASE_URL','')
+    if 'supabase' in pg_url:pytest.fail('Refusing to wipe a Supabase database in tests; use a local throwaway Postgres.')
+    monkeypatch.setattr(module,'DATABASE_URL',pg_url)
+    if pg_url:
+        with module.db() as d:d.executescript('DROP SCHEMA public CASCADE; CREATE SCHEMA public;')
     module.init_db()
     # TestClient retains cookies across requests.
     return module,TestClient(module.app)

@@ -6,6 +6,61 @@
 
 მიმდინარე წყარო შეიცავს ვიზიტებისა და ექიმის კალენდრის API-ს. ქვემოთ მოცემული ვერსიების ისტორიული აღწერების ნაწილი შეიძლება ძველი იყოს; მიმდინარე ფუნქციები გადაამოწმეთ `backend/app.py`-სა და ტესტებით.
 
+## How to run / როგორ გავუშვათ
+
+**Requirement:** Python 3.13 (`python3.13 --version`). If missing, install it from [python.org](https://www.python.org/downloads/). The first run needs internet to install dependencies.
+
+### Option A — demo with ready-made fake accounts (recommended)
+
+```bash
+bash start_demo_mac.sh
+```
+
+This creates `.venv/`, installs dependencies, seeds synthetic data into `data-demo/` and starts the server. Open **http://127.0.0.1:8890/** and keep the Terminal open (verification codes are printed there). Stop with `Control+C`.
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Patient | `demo-patient@example.org` | `DemoOnly12345!` |
+| Doctor | `demo-doctor@example.org` | `DemoOnly12345!` |
+| Second patient (access-separation check) | `demo-other@example.org` | `DemoOnly12345!` |
+
+Port busy? `LIKEDENT_PORT=8891 bash start_demo_mac.sh`. To reset the demo data, stop the server and delete `data-demo/`.
+
+### Option B — empty local instance (register your own fake accounts)
+
+```bash
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python run_local.py
+```
+
+Open **http://127.0.0.1:8765/**. Data is stored in `data/`. Email verification and password-reset codes appear in the Terminal. API docs: http://127.0.0.1:8765/api/docs
+
+### Run the tests
+
+```bash
+source .venv/bin/activate
+python -m pip install -r requirements-qa.txt   # pytest, httpx, playwright
+python -m pytest tests -q
+```
+
+### Use Supabase (Postgres) instead of the local SQLite file
+
+By default data goes to a local SQLite file. To store it in a Supabase project instead:
+
+1. In Supabase: **Project Settings → Database → Connection string → Session pooler**, copy the URI and put your database password in it.
+2. `cp .env.example .env` and set `LIKEDENT_DATABASE_URL` to that URI. `.env` is git-ignored — never commit it or paste it in chat.
+3. `python -m pip install -r requirements.txt` (adds `psycopg`), then start as usual (Option A or B). Tables are created automatically on first start; `seed_demo.py` adds the fake accounts only if the database is empty.
+
+On Render, set `LIKEDENT_DATABASE_URL` in the dashboard (it is declared in `render.yaml`). Note: **uploaded photos/videos are still stored on local disk** (`<data dir>/private_uploads/`), so on Render's free plan they are lost on restart even though the database rows remain.
+
+To run the API tests against Postgres, use a **throwaway** local database (each test wipes it): `docker run -d --rm -e POSTGRES_PASSWORD=test -p 55432:5432 postgres:17`, then `LIKEDENT_TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/postgres python -m pytest tests/test_api.py -q`.
+
+Both modes listen on `127.0.0.1` only and enable local-only test shortcuts — never expose them to the internet or use real patient data. For the online staging demo see [README-STAGING.md](README-STAGING.md).
+
+---
+
 ეს პროექტი ეფუძნება **v110.4** ვერსიას. მთავარი დიზაინი, საათი, კუბიკები, ვიდეოსტუდია და მომხმარებლის სივრცე შენარჩუნებულია.
 **ადმინისტრატორის ცალკე ფანჯარა და ექიმის ხელით დამტკიცების მარშრუტები ამ ვერსიაში ამოღებულია.**
 

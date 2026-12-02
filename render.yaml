@@ -14,3 +14,5 @@ services:
         sync: false
       - key: LIKEDENT_DEMO_GATE_PASSWORD
         sync: false
+      - key: LIKEDENT_DATABASE_URL
+        sync: false

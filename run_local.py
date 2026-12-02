@@ -2,7 +2,10 @@
 import os
 import uvicorn
 
+from backend.envfile import load_env_file
+
 if __name__=='__main__':
+    load_env_file()  # e.g. LIKEDENT_DATABASE_URL for Supabase
     # Enable local-only test-doctor access on this machine. NEVER use in production.
     os.environ['LIKEDENT_LOCAL_DOCTOR_SELF_ACTIVATE']='1'
     os.environ['LIKEDENT_LOCAL_PASSWORD_RESET']='1'

@@ -30,9 +30,19 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, EmailStr, Field
 
+try:  # Optional: only needed when LIKEDENT_DATABASE_URL points at Postgres (e.g. Supabase).
+    import psycopg
+    from psycopg.rows import dict_row
+    from psycopg_pool import ConnectionPool
+except ImportError:  # pragma: no cover - SQLite-only installs
+    psycopg = None
+
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get('LIKEDENT_DATA_DIR', str(ROOT / 'data'))).resolve()
 DB_FILE = DATA / 'likedent.sqlite3'
+# When set (e.g. a Supabase session-pooler URI), Postgres replaces the local SQLite file.
+# Uploaded files still live in UPLOADS on local disk.
+DATABASE_URL = os.environ.get('LIKEDENT_DATABASE_URL', '').strip()
 UPLOADS = DATA / 'private_uploads'
 COOKIE = 'ld_session'
 SESSION_AGE = 12 * 3600
@@ -184,13 +194,50 @@ CREATE INDEX IF NOT EXISTS idx_cases_doctor ON cases(doctor_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at);
 '''
 
+# Postgres variant of SCHEMA: 8-byte floats for epoch timestamps (Postgres REAL is 4-byte),
+# an explicit insertion order for assets (no rowid), and an advisory lock so several
+# workers starting at once do not race on CREATE TABLE IF NOT EXISTS.
+PG_SCHEMA = ('SELECT pg_advisory_xact_lock(727274);\n' + re.sub(r'\bREAL\b', 'DOUBLE PRECISION', SCHEMA)
+             .replace('PRAGMA foreign_keys=ON;\n', '')
+             .replace('bytes INTEGER NOT NULL);', 'bytes INTEGER NOT NULL, seq BIGINT GENERATED ALWAYS AS IDENTITY);'))
+BOOKING_LOCK_KEY = 727275
+INTEGRITY_ERRORS = (sqlite3.IntegrityError,) + ((psycopg.IntegrityError,) if psycopg else ())
+
+def _pg_sql(sql):
+    """Translate the app's SQLite dialect to Postgres."""
+    sql = sql.replace('ORDER BY rowid', 'ORDER BY seq').replace('u.full_name COLLATE NOCASE', 'lower(u.full_name)')
+    return sql.replace('%', '%%').replace('?', '%s')
+
+class _PgConnection:
+    """Expose the small sqlite3.Connection surface the app uses on top of psycopg."""
+    def __init__(self, con): self._con = con
+    def execute(self, sql, params=()):
+        if sql.strip().upper() == 'BEGIN IMMEDIATE':
+            # SQLite takes the database write lock here; serialize booking checks the same way.
+            return self._con.execute('SELECT pg_advisory_xact_lock(%s)', (BOOKING_LOCK_KEY,))
+        return self._con.execute(_pg_sql(sql), tuple(params))
+    def executescript(self, script): return self._con.execute(script)
+
+_pg_pools = {}
+def _pg_pool():
+    if psycopg is None:
+        raise RuntimeError('LIKEDENT_DATABASE_URL is set but psycopg is not installed: pip install -r requirements.txt')
+    pool = _pg_pools.get(DATABASE_URL)
+    if pool is None:
+        # prepare_threshold=None keeps it compatible with Supabase's transaction pooler too.
+        pool = ConnectionPool(DATABASE_URL, min_size=1, max_size=int(os.environ.get('LIKEDENT_DB_POOL_SIZE', '5')),
+                              kwargs={'row_factory': dict_row, 'prepare_threshold': None},
+                              check=ConnectionPool.check_connection, open=True)
+        _pg_pools[DATABASE_URL] = pool
+    return pool
+
 def init_db():
     DATA.mkdir(parents=True, exist_ok=True)
     UPLOADS.mkdir(parents=True, exist_ok=True, mode=0o700)
     try: os.chmod(DATA, 0o700); os.chmod(UPLOADS, 0o700)
     except OSError: pass
     with db() as con:
-        con.executescript(SCHEMA)
+        con.executescript(PG_SCHEMA if DATABASE_URL else SCHEMA)
         # Migrate verified doctors already created in v110.4, for LOCAL TESTING ONLY.
         # This is not a professional license check and never runs without opt-in.
         if local_doctor_testing():
@@ -200,6 +247,11 @@ def init_db():
 
 @contextmanager
 def db():
+    if DATABASE_URL:
+        # Commits on success, rolls back on any exception (including HTTPException).
+        with _pg_pool().connection() as con:
+            yield _PgConnection(con)
+        return
     con = sqlite3.connect(DB_FILE, timeout=20)
     con.row_factory = sqlite3.Row
     con.execute('PRAGMA foreign_keys=ON')
@@ -304,7 +356,7 @@ def register(body:Register):
                 (u,email,body.full_name.strip(),email,body.phone.strip(),ph.hash(body.password),body.account_type,now()))
             c.execute('INSERT INTO verification(user_id,code_hash,expires) VALUES(?,?,?)',(u,sha(code),now()+600))
             if body.account_type=='doctor':c.execute('INSERT INTO doctor_profiles(user_id) VALUES(?)',(u,))
-    except sqlite3.IntegrityError:err(409,'ამ ელფოსტით ანგარიში უკვე არსებობს.')
+    except INTEGRITY_ERRORS:err(409,'ამ ელფოსტით ანგარიში უკვე არსებობს.')
     # Local-only developer workflow; never expose verification codes in public responses or logs.
     print(f'[LOCAL DEV EMAIL VERIFICATION] {email}: {code}',flush=True)
     return {'account':email,'message':'დადასტურების კოდი ნაჩვენებია ლოკალური სერვერის ტერმინალში.'}

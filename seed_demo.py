@@ -9,6 +9,10 @@ from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 
+from backend.envfile import load_env_file
+
+load_env_file()
+
 os.environ['LIKEDENT_LOCAL_DOCTOR_SELF_ACTIVATE'] = '1'
 os.environ['LIKEDENT_LOCAL_PASSWORD_RESET'] = '1'
 from backend import app as backend
@@ -34,7 +38,7 @@ def create(role, email):
 
 def main():
     with backend.db() as db:
-        existing = db.execute('SELECT COUNT(*) FROM users').fetchone()[0]
+        existing = db.execute('SELECT COUNT(*) AS n FROM users').fetchone()['n']
     if existing:
         print('Demo data already exists; leaving it unchanged.')
         return
