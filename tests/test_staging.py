@@ -1,4 +1,4 @@
-"""Staging must stay gated and refuse new accounts before public exposure."""
+"""Staging refuses new accounts; the access gate works when configured and can be switched off."""
 import os
 import subprocess
 import sys
@@ -34,6 +34,24 @@ signup = c.post('/api/register', auth=auth, json={'full_name':'Fake Patient',
 assert signup.status_code == 403
 assert c.post('/api/password-reset/request', auth=auth,
     json={'email':'fake@example.org'}).status_code == 503
+'''
+    result = subprocess.run([sys.executable, '-c', script], cwd=root, env=env,
+                            capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stderr or result.stdout
+
+
+def test_staging_without_gate_opens_directly(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    env = {k: v for k, v in os.environ.items() if not k.startswith('LIKEDENT_DEMO_GATE_')}
+    env.update({'LIKEDENT_STAGING_DEMO': '1', 'LIKEDENT_DATA_DIR': str(tmp_path),
+                'LIKEDENT_ALLOWED_HOSTS': '*.onrender.com,testserver'})
+    script = '''
+from fastapi.testclient import TestClient
+from backend.app import app
+c = TestClient(app, base_url='https://likedent-staging-demo.onrender.com')
+assert c.get('/').status_code == 200
+cfg = c.get('/api/config').json()
+assert cfg['environment'] == 'staging-demo' and cfg['signup_enabled'] is False
 '''
     result = subprocess.run([sys.executable, '-c', script], cwd=root, env=env,
                             capture_output=True, text=True, timeout=20)

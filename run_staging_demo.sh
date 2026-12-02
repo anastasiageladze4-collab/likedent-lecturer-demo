@@ -3,11 +3,14 @@ set -eu
 
 cd "$(dirname "$0")"
 
-if [ -z "${LIKEDENT_DEMO_GATE_USER:-}" ] || [ -z "${LIKEDENT_DEMO_GATE_PASSWORD:-}" ]; then
-  echo "Staging gate credentials must be configured in the host dashboard." >&2
+# The HTTP Basic access gate is optional: set BOTH variables to enable it, or neither to
+# open the demo without a browser login prompt.
+if [ -z "${LIKEDENT_DEMO_GATE_USER:-}" ] && [ -z "${LIKEDENT_DEMO_GATE_PASSWORD:-}" ]; then
+  echo "Access gate disabled: the demo is open to anyone with the URL." >&2
+elif [ -z "${LIKEDENT_DEMO_GATE_USER:-}" ] || [ -z "${LIKEDENT_DEMO_GATE_PASSWORD:-}" ]; then
+  echo "Set both LIKEDENT_DEMO_GATE_USER and LIKEDENT_DEMO_GATE_PASSWORD, or neither." >&2
   exit 1
-fi
-if [ "${#LIKEDENT_DEMO_GATE_PASSWORD}" -lt 16 ] || [ "$LIKEDENT_DEMO_GATE_PASSWORD" = 'DemoOnly12345!' ]; then
+elif [ "${#LIKEDENT_DEMO_GATE_PASSWORD}" -lt 16 ] || [ "$LIKEDENT_DEMO_GATE_PASSWORD" = 'DemoOnly12345!' ]; then
   echo "Staging gate password must be at least 16 characters and distinct from the fake app password." >&2
   exit 1
 fi

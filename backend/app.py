@@ -124,6 +124,9 @@ async def staging_gate(req: Request, call_next):
     if STAGING_DEMO and req.url.path != '/healthz':
         username = os.environ.get('LIKEDENT_DEMO_GATE_USER', '')
         password = os.environ.get('LIKEDENT_DEMO_GATE_PASSWORD', '')
+        if not username and not password:
+            # Gate deliberately switched off: the demo opens without the browser login prompt.
+            return await call_next(req)
         if not username or not password:
             return PlainTextResponse('Staging access is not configured.', status_code=503)
         import base64

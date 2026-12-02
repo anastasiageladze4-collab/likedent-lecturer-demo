@@ -10,6 +10,8 @@ This is a **synthetic demonstration**, not a production medical service. Never e
 - Uploaded photos/videos are still stored on Render's temporary disk and are lost on restart. The startup script re-creates the seeded demo case's photo and video each time; other uploads show as "no longer available". This is unsuitable for real records and production.
 - The fake app account password is in `README-FRIEND-MAC.md`. The separate HTTP Basic access gate must have a strong, distinct secret set in Render, never in Git or chat.
 
+**Access gate is optional.** Leave both `LIKEDENT_DEMO_GATE_USER` and `LIKEDENT_DEMO_GATE_PASSWORD` unset to open the demo without the browser login prompt (anyone with the URL can then use the fake accounts). Set both to turn the gate back on.
+
 ## Deploy after account access is available
 
 1. In Render, create a **Blueprint** from this private GitHub repository and select `render.yaml`. Choose the Free plan shown by the Blueprint. Do not connect a real domain or add a paid disk. Keep Auto Deploy off.
