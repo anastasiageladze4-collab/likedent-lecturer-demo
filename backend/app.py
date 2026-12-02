@@ -623,7 +623,13 @@ def get_asset(case_id:str,asset_id:str,user=Depends(auth)):
         own_case(c,user,case_id)
         a=c.execute('SELECT * FROM assets WHERE case_id=? AND id=?',(case_id,asset_id)).fetchone()
     if not a:err(404,'ფაილი ვერ მოიძებნა.')
-    return FileResponse(UPLOADS/a['stored'],media_type=a['mime'],headers={'Content-Disposition':'inline','X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store'})
+    return FileResponse(stored_file(a['stored']),media_type=a['mime'],headers={'Content-Disposition':'inline','X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store'})
+
+def stored_file(name):
+    # Hosts with a temporary disk (e.g. Render free) lose uploads on restart while DB rows remain.
+    path=UPLOADS/name
+    if not path.is_file():err(404,'ფაილი სერვერზე აღარ არის ხელმისაწვდომი.')
+    return path
 
 def create_notice(c,user_id,case_id,kind,message):
     c.execute('INSERT INTO notifications(id,user_id,case_id,kind,message,created_at) VALUES(?,?,?,?,?,?)',
@@ -653,7 +659,7 @@ def latest_reply(case_id:str,user=Depends(auth)):
         own_case(c,user,case_id)
         r=c.execute('SELECT * FROM replies WHERE case_id=? ORDER BY created_at DESC LIMIT 1',(case_id,)).fetchone()
     if not r:err(404,'პასუხი ჯერ არ არის.')
-    return FileResponse(UPLOADS/r['stored'],media_type=r['mime'],headers={'Content-Disposition':'inline','Cache-Control':'private, no-store'})
+    return FileResponse(stored_file(r['stored']),media_type=r['mime'],headers={'Content-Disposition':'inline','Cache-Control':'private, no-store'})
 
 @app.get('/api/cases/{case_id}/replies')
 def reply_history(case_id:str,user=Depends(auth)):
@@ -668,7 +674,7 @@ def reply_video(case_id:str,reply_id:str,user=Depends(auth)):
         own_case(c,user,case_id)
         r=c.execute('SELECT * FROM replies WHERE case_id=? AND id=?',(case_id,reply_id)).fetchone()
     if not r:err(404,'პასუხი ვერ მოიძებნა.')
-    return FileResponse(UPLOADS/r['stored'],media_type=r['mime'],headers={'Content-Disposition':'inline','Cache-Control':'private, no-store'})
+    return FileResponse(stored_file(r['stored']),media_type=r['mime'],headers={'Content-Disposition':'inline','Cache-Control':'private, no-store'})
 
 class MessageIn(BaseModel):
     body:str=Field(min_length=2,max_length=2000)

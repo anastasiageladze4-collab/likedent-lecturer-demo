@@ -19,6 +19,30 @@ from backend import app as backend
 
 ROOT = Path(__file__).resolve().parent
 PASSWORD = 'DemoOnly12345!'
+DEMO_QUESTION = 'Synthetic test case: please review this drawn tooth icon.'
+
+
+def restore_demo_files():
+    """Re-create the seeded case's photo/video on disk when the database outlives the disk.
+
+    On hosts with a temporary disk (Render free) the database (Supabase) keeps the rows
+    but the uploaded files vanish on every restart.
+    """
+    with backend.db() as db:
+        photos = db.execute("SELECT a.stored FROM assets a JOIN cases c ON c.id=a.case_id "
+                            "WHERE c.question=? AND a.original_name='fake-tooth.png'", (DEMO_QUESTION,)).fetchall()
+        videos = db.execute('SELECT r.stored FROM replies r JOIN cases c ON c.id=r.case_id WHERE c.question=?',
+                            (DEMO_QUESTION,)).fetchall()
+    backend.UPLOADS.mkdir(parents=True, exist_ok=True)
+    restored = 0
+    for rows, source in ((photos, 'fake-tooth.png'), (videos, 'fake-reply.webm')):
+        for row in rows:
+            target = backend.UPLOADS / row['stored']
+            if not target.exists():
+                target.write_bytes((ROOT / 'demo-assets' / source).read_bytes())
+                restored += 1
+    if restored:
+        print(f'Restored {restored} demo media file(s) on this server.')
 
 
 def create(role, email):
@@ -41,6 +65,7 @@ def main():
         existing = db.execute('SELECT COUNT(*) AS n FROM users').fetchone()['n']
     if existing:
         print('Demo data already exists; leaving it unchanged.')
+        restore_demo_files()
         return
 
     doctor_client, doctor = create('doctor', 'demo-doctor@example.org')
@@ -78,7 +103,7 @@ def main():
 
     image = (ROOT/'demo-assets/fake-tooth.png').read_bytes()
     case = patient_client.post('/api/cases', headers=patient_headers,
-        data={'specialist_id':'mzia','question':'Synthetic test case: please review this drawn tooth icon.'},
+        data={'specialist_id':'mzia','question':DEMO_QUESTION},
         files={'photos':('fake-tooth.png', image, 'image/png')})
     assert case.status_code == 201, case.text
     case_id = case.json()['case']['id']
