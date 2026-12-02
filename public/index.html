@@ -9315,11 +9315,6 @@ measure();schedule();
 <script id="likedent-staging-notice">
 fetch('/api/config', {cache:'no-store'}).then(response => response.json()).then(config => {
   if (config.environment !== 'staging-demo') return;
-  const notice = document.createElement('div');
-  notice.setAttribute('role', 'status');
-  notice.textContent = 'LIKE DENT · საჩვენებელი ონლაინ გარემო — გამოიყენეთ მხოლოდ გამოგონილი მონაცემები. ახალი რეგისტრაცია და პაროლის აღდგენა აქ გამორთულია; მონაცემები სერვერის გადატვირთვისას თავიდან შეიქმნება.';
-  notice.style.cssText = 'position:relative;z-index:1;padding:10px 16px;background:#4b2f14;color:#fff;text-align:center;font:600 14px/1.4 system-ui,sans-serif';
-  document.body.prepend(notice);
   const style = document.createElement('style');
   style.textContent = '#ld79-hero-registration,[data-ld75-tab="register"],.ld1110-forgot{display:none!important}';
   document.head.append(style);
